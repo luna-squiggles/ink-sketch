@@ -9,7 +9,8 @@ from shapely import affinity
 W, H, S = 100, 133, 12
 
 class Page:
-    def __init__(self, seed=0, tone=(244, 240, 230)):
+    def __init__(self, seed=0, tone=(244, 240, 230), dry=False):
+        self.seconds = 0.; self.dry = dry; self.slow = 0.
         self.r = np.random.default_rng(seed)
         self.surf = skia.Surface(W * S, H * S)
         self.c = self.surf.getCanvas()
@@ -24,6 +25,8 @@ class Page:
         d = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
         L = d[-1]
         if L < .05: return
+        self.seconds += .16 + L / 45 + self.slow
+        if self.dry: self.strokes += 1; return
         n = max(4, int(L / .25))
         t = np.linspace(0, L, n)
         x, y = np.interp(t, d, p[:, 0]), np.interp(t, d, p[:, 1])
@@ -55,6 +58,73 @@ class Page:
         fine = np.convolve(self.r.normal(0, 1, n + 2), np.ones(3) / 3, 'valid')
         q = q + nrm * ((slow * .8 + fine * .7) * amt * min(1, L / 5))[:, None]
         return q
+
+    # ---- hand-drawn strokes (what the short code uses)
+    def sketch(self, pts, w=.3, passes=None):
+        """A contour the way a person finds it: bowed, overshot, restated until it looks right."""
+        p = np.asarray(pts, float)
+        # split at corners so each side is its own gesture; gentle bends stay in one stroke
+        runs, cur = [], [p[0]]
+        for i in range(1, len(p)):
+            cur.append(p[i])
+            if i < len(p) - 1:
+                u, v = p[i] - p[i - 1], p[i + 1] - p[i]
+                if (u @ v) < .8 * (np.hypot(*u) * np.hypot(*v) + 1e-9): runs.append(np.array(cur)); cur = [p[i]]
+        runs.append(np.array(cur))
+        for r in runs:
+            d = np.r_[0, np.cumsum(np.hypot(*np.diff(r, axis=0).T))]; L = d[-1]
+            if L < .3: continue
+            k = passes or 1 + int(self.r.random() < min(.75, L / 14)) + int(self.r.random() < min(.3, L / 60))
+            for j in range(k):
+                # restatements cover part of the line and miss it slightly
+                t0, t1 = (0, 1) if j == 0 else sorted(self.r.uniform([-.05, .55], [.4, 1.05]))
+                over = min(1.1, L * .07); s0 = t0 * L - over * self.r.uniform(0, 1); s1 = t1 * L + over * self.r.uniform(0, 1)
+                cuts = [s0, s1]
+                if L > 22 and self.r.random() < .7: m = self.r.uniform(.35, .65) * (s1 - s0) + s0; cuts = [s0, m, s1]
+                off = self.r.normal(0, .1 + .22 * (j > 0), 2) * min(1, L / 5)
+                for c0, c1 in zip(cuts, cuts[1:]):
+                    if len(cuts) == 3: c0 -= self.r.uniform(-.5, 1.6) * (c0 != s0)
+                    n = max(4, int((c1 - c0) / .8)); t = np.linspace(c0, c1, n)
+                    e0, e1 = (r[1] - r[0]), (r[-1] - r[-2]); e0 = e0 / (np.hypot(*e0) + 1e-9); e1 = e1 / (np.hypot(*e1) + 1e-9)
+                    q = np.stack([np.interp(t, d, r[:, i]) for i in (0, 1)], 1)
+                    q += np.minimum(t, 0)[:, None] * e0 + np.maximum(t - L, 0)[:, None] * e1
+                    dr = (q[-1] - q[0]) / (np.hypot(*(q[-1] - q[0])) + 1e-9); nr = np.array([-dr[1], dr[0]]); u = np.linspace(0, 1, n)
+                    ell = c1 - c0; bow = self.r.normal(0, .011) * ell; tilt = self.r.normal(0, .007) * ell
+                    ph = self.r.uniform(0, 6.28, 2); trem = .09 * np.sin(t * .9 + ph[0]) + .05 * np.sin(t * 2.3 + ph[1])
+                    q += nr * (np.clip(bow, -.6, .6) * np.sin(np.pi * u) + np.clip(tilt, -.5, .5) * (u - .5) + trem * min(1, ell / 4))[:, None] + off
+                    self._ink(q, w * (1 if j == 0 else self.r.uniform(.4, .8)) * self.r.uniform(.85, 1.2))
+
+    TONE = {1: (1.35, .16, 0), 2: (.85, .19, 0), 3: (.62, .24, 0), 4: (.62, .27, 1), 5: (.4, .36, 1)}
+    WEIGHT = {1: .16, 2: .25, 3: .4, 4: .7}
+
+    def run(self, code):
+        """Short code, one stroke or fill per line, on a 300 x 400 grid:
+        line WEIGHT x y x y ...   weight 1 hairline .. 4 brush
+        curve WEIGHT x y ...
+        stroke WEIGHT x y ...     one pass, exactly where it is put
+        hatch ANGLE TONE x y ...  tone 1 pale .. 5 near black
+        ivy TONE x y ...          leafy mass
+        stones SIZE x y ...       some stones in a wall
+        grass HEIGHT x y ...      blades along a line
+        Returns the lines it could not read."""
+        bad = []
+        for ln in code.strip().splitlines():
+            try:
+                if ln.split()[0] in ('time', 'story', 'look', 'skip'): continue
+                c, *v = ln.split(); v = [int(x) for x in v]; self.slow = {'line': .3, 'curve': .8, 'stones': .15}.get(c, 0); h = 2 if c == "hatch" else 1
+                a, p = v[:h], [(x / 3, y / 3) for x, y in zip(v[h::2], v[h + 1::2])]
+                if len(p) < (3 if c in ("hatch", "ivy", "stones") else 2) or (len(v) - h) % 2: raise ValueError
+                if c == "line": self.sketch(p, self.WEIGHT[a[0]])
+                elif c == "curve": self.curve(p, self.WEIGHT[a[0]], .06)
+                elif c == "stroke": self.curve(p, self.WEIGHT[a[0]], .02) if len(p) > 2 else self._ink(self._wobble(p[0], p[1], .06), self.WEIGHT[a[0]])
+                elif c == "hatch":
+                    g, w, x = self.TONE[a[1]]; self.hatch(p, a[0], g, w, cross=bool(x), ragged=1.1)
+                elif c == "ivy": self.ivy(p, .9, a[0] / 5)
+                elif c == "stones": self.stones(p, a[0] / 3, .45)
+                elif c == "grass": self.grass(p, a[0] / 3, max(4, int(LineString(p).length * .9)))
+                else: raise ValueError
+            except (ValueError, KeyError, IndexError): bad.append(ln)
+        return bad
 
     # ---- tools
     def line(self, pts, w=.32, wobble=.16, over=.5, twice=.0):
@@ -141,14 +211,17 @@ class Page:
     def stones(self, poly, size=2.5, density=.4):
         """Scattered partial stone outlines. Leaves most of the wall blank."""
         P = Polygon(poly).buffer(0); x0, y0, x1, y1 = P.bounds; y = y0; row = 0
+        k = max(1, int(P.area / 140)); C0 = np.array([(self.r.uniform(x0, x1), self.r.uniform(y0, y1), self.r.uniform(5, 11)) for _ in range(k * 2)])
+        near = lambda x, y: np.exp(-(((x - C0[:, 0]) ** 2 + (y - C0[:, 1]) ** 2) / C0[:, 2] ** 2)).max()
         while y < y1:
             h = size * .55 * self.r.uniform(.8, 1.2); x = x0 - self.r.uniform(0, size)
             while x < x1:
                 ww = size * self.r.uniform(.6, 1.4)
-                if self.r.random() < density and P.contains(Polygon([(x, y), (x + ww, y), (x + ww, y + h), (x, y + h)])):
+                if self.r.random() < density * 2.1 * near(x, y) and P.contains(Polygon([(x, y), (x + ww, y), (x + ww, y + h), (x, y + h)])):
                     C = [(x, y + h * .2), (x + ww * .15, y), (x + ww * .9, y), (x + ww, y + h * .25), (x + ww * .95, y + h * .85), (x + ww * .1, y + h)]
                     i = self.r.integers(0, 6); m = self.r.integers(3, 6)
-                    self.curve([C[(i + k) % 6] for k in range(m)], .22, .08)
+                    self.curve([C[(i + k) % 6] for k in range(m)], self.r.choice([.18, .24, .34]), .08)
+                    if self.r.random() < .22: self.hatch([(x, y + h * .5), (x + ww, y + h * .5), (x + ww, y + h), (x, y + h)], 75, .45, .18)
                 x += ww + .3
             y += h + .25; row += 1
 
