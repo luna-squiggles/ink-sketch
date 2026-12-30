@@ -66,6 +66,46 @@ def hatch(mask, a, gap, rng, off=0., reach=15, fray=.8, bow=0., soft=None):
                 m = (p0 + p1) / 2 + nrm * (rng.normal(0, .012) + bow * (y - mid) / half) * (f - b) * 3; out.append(np.array([p0, m, p1]) / R); b = f + int(rng.uniform(.1, .5) * R / 3)
         y += gap * R * rng.uniform(.65, 1.35)
     return out
+def searched(p, near, rng, minutes, small=False):
+    """One contour as a hand finds it: short overlapping strokes, heavy where it is dark, thin or lifted where light hits, restated where it matters."""
+    d = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]; L = d[-1]; h, w = near.shape; out = []
+    at = lambda t: np.stack([np.interp(t, d, p[:, k]) for k in (0, 1)], -1)
+    def dark(q):                                           # the darker of the two sides, and how different they are
+        t = q[-1] - q[0]; n = np.array([-t[1], t[0]]) / (np.hypot(*t) + 1e-6); v = []
+        for o in (-1.3, 1.3): i = np.clip(((q + n * o) * R).astype(int), 0, [w - 1, h - 1]); v.append(float(near[i[:, 1], i[:, 0]].mean()))
+        return max(v), abs(v[0] - v[1])
+    if small or L < 2.2: return [(L, 1 + (dark(p)[0] > .6), p)]
+    u = at(np.arange(0, L, .5)); a = np.unwrap(np.arctan2(*np.gradient(u, axis=0).T[::-1])) if len(u) > 5 else np.zeros(len(u)); k = 3
+    bend = np.array([abs(a[min(len(a) - 1, i + k)] - a[max(0, i - k)]) for i in range(len(a))]); cut = [0.]
+    while cut[-1] < L - .1:                                # lift at corners, else after a comfortable reach of the hand
+        reach = rng.uniform(5, 13) * (1.25 if minutes <= 3 else 1); lo, hi = int((cut[-1] + 1.8) / .5), int(min(L, cut[-1] + reach) / .5)
+        c = [i for i in range(lo, min(hi, len(bend))) if bend[i] > .75]; e = c[0] * .5 + .5 if c else cut[-1] + reach; cut.append(L if L - e < 2.2 else e)
+    for b, c in zip(cut, cut[1:]):
+        c = min(c, L); ell = c - b; q = at(np.linspace(b, c, max(3, int(ell / 1.4)))); v, e = dark(q)
+        if v < .14 and ell > 4 and L > 9 and rng.random() < .2: c -= ell * rng.uniform(.25, .5); q = at(np.linspace(b, c, max(3, int((c - b) / 1.4))))   # light eats the line
+        wt = 1 + int(v > .28) + int(v > .46 and e > .08) + int(v > .68 and e > .2 and ell > 3); wt = max(1, max(wt, 2 if L > 8 and rng.random() < .75 else 1) - int(rng.random() < .18))
+        def go(q, over, miss):
+            t0, t1 = q[0] - q[1], q[-1] - q[-2]; o = rng.uniform(.2, 1, 2) * over; q = q.copy(); m = q.mean(0); tl = rng.normal(0, .02 + .02 * miss)
+            q = m + (q - m) @ np.array([[math.cos(tl), math.sin(tl)], [-math.sin(tl), math.cos(tl)]]) + rng.normal(0, .1 + .26 * miss, 2)
+            return np.vstack([q[0] + t0 / (np.hypot(*t0) + 1e-6) * o[0], q, q[-1] + t1 / (np.hypot(*t1) + 1e-6) * o[1]])
+        out.append((ell + 3 * wt, wt, go(q, min(1.3, .13 * ell), 0)))
+        for _ in range(int(rng.random() < .3 + .5 * (wt > 1)) + int(wt > 2 and rng.random() < .5)):   # restated, never quite in the same place
+            if ell < 3: break
+            f, g = sorted(rng.uniform([0, .55], [.45, 1.])); out.append((ell * .5, max(1, wt - 1 - (rng.random() < .3)), go(at(np.linspace(b + f * ell, b + g * ell, max(3, int(ell * (g - f) / 1.4)))), min(1.6, .16 * ell), 1)))
+    return out
+def mood(want, field, rng, minutes, reach=(5, 13)):
+    """Loose strokes laid one over another until the paper is as dark as it should feel. No patches: tone thins out into light."""
+    z = 4; h, w = want.shape; T = cv2.resize(want.astype(np.float32), (int(w / R * z), int(h / R * z)), interpolation=cv2.INTER_AREA); A = np.zeros_like(T); out = []; ys, xs = np.nonzero(T > .06)
+    if not len(ys): return out
+    order = rng.permutation(len(ys))[:9000]; heavy = minutes <= 3
+    for i in order:
+        y, x = ys[i], xs[i]; t = T[y, x]
+        if cv2.getRectSubPix(A, (7, 7), (float(x), float(y))).mean() > t * .82: continue
+        wt = 1 + heavy + int(t > .42) + int(t > .6 and rng.random() < .4); L = rng.uniform(*reach) * (.6 + .6 * t); a = math.radians(field(x / z, y / z) + rng.normal(0, 5) + (32 if t > .6 and rng.random() < .28 else 0)); dv = np.array([math.cos(a), math.sin(a)]); q = np.array([x, y]) / z + np.linspace(-.5, .5, 7)[:, None] * L * dv; q += np.array([-dv[1], dv[0]]) * (rng.normal(0, .035) * L * (1 - np.linspace(-1, 1, 7) ** 2))[:, None]
+        j = np.clip((q * z).astype(int), 0, [T.shape[1] - 1, T.shape[0] - 1]); ok = T[j[:, 1], j[:, 0]] > .06; q = q[ok]
+        if len(q) < 4: continue
+        cv2.polylines(A, [np.int32(q * z)], False, 1., 1 + (wt > 2)); out.append((min(3, wt), q[[0, len(q) // 2, -1]]))
+    return out
 def company(tone, near=3.2, least=9):
     """Drop strokes that stand alone or in a tiny group: a patch of tone is a crowd or it is a scrap."""
     if len(tone) < 2: return tone
@@ -148,21 +188,32 @@ def build(rnd, n, minutes, seed=1):
     near = G(D, 1.2); base = []
     def thin(q): m = q.mean(0) / (w, h); return any(a <= m[0] <= c and b <= m[1] <= d for a, b, c, d in s.get('thin', []))
 
+    LR = np.random.default_rng(seed + 7); side = G(D, .55); kp = s.get("keep", [])
     for p, ln, wd in lines(ink):
         if minutes <= 3 and ln < 1.8: continue
-        q = np.clip((p * R).astype(int), 0, [w - 1, h - 1]); dk = float(near[q[:, 1], q[:, 0]].mean()); far_ = float(F[q[:, 1], q[:, 0]].mean()) < .68; wt = 1 - far_ + (ln > 3) + (dk > .5 and ln > 2) + (ln > 9 and dk > .4) + (minutes <= 3 and ln > 5) - (dk < .28)
-        wt = 1 if thin(q) else wt; base.append((ln, f"{'line' if ln > (9 if minutes <= 3 else 2.5) and not thin(q) else 'stroke'} {min(4, max(1, wt))} {ints(p + off)}"))
+        if s.get('settled'):                              # the cathedral keeps the line it already has
+            q = np.clip((p * R).astype(int), 0, [w - 1, h - 1]); dk = float(near[q[:, 1], q[:, 0]].mean()); far_ = float(F[q[:, 1], q[:, 0]].mean()) < .68; wt = 1 - far_ + (ln > 3) + (dk > .5 and ln > 2) + (ln > 9 and dk > .4) + (minutes <= 3 and ln > 5) - (dk < .28)
+            wt = 1 if thin(q) else wt; base.append((ln, f"{'line' if ln > (9 if minutes <= 3 else 2.5) and not thin(q) else 'stroke'} {min(4, max(1, wt))} {ints(p + off)}")); continue
+        q = np.clip((p * R).astype(int), 0, [w - 1, h - 1]); m = q.mean(0) / (w, h)
+        for o, wt, z in searched(p, side, LR, minutes, thin(q)):
+            if thin(q): wt = 1
+            base.append((o, f"stroke {min(4, max(1, wt + (minutes <= 3 and wt > 1 and o > 6)))} {ints(z + off)}"))
     base = [c for _, c in sorted(base, key=lambda z: -z[0])]; dry = inkpen.Page(seed, dry=True); dry.run("\n".join(base)); t0 = dry.seconds
     gap, cover = {3: (1.75, (.34, 0, 0, .05)), 6: (1.3, (.5, .22, 0, .07)), 10: (1.1, (.68, .42, .24, .13))}[minutes]; cover = s.get("cover", {}).get(minutes, cover); best = []
     for z in (1.15, 1., .87, .75, .62, .5, .38, .25):     # the most tone that suits the time: shading stays even everywhere and is never cut off
-        r = np.random.default_rng(seed); cv = [c * z for c in cover]; tone = company(shade(D, lb, ang, ink, cv, gap, r, black=B, flat=s.get('flat', False)), 2.5, 5)
+        r = np.random.default_rng(seed); cv = [c * (max(z, .85) if s.get('glow') else z) for c in cover]; tone = company(shade(D, lb, ang, ink, cv, gap, r, black=B, flat=s.get('flat', False)), 2.5, 5)
         if s.get("bg") and minutes not in s.get("nobg", ()):
             cx, cy, rx, ry, an = s.get("bg3", s["bg"]) if minutes <= 3 else s["bg"]; yy, xx = np.mgrid[0:h, 0:w]; e = ((xx / w - cx) / rx) ** 2 + ((yy / h - cy) / ry) ** 2; nz = cv2.resize(r.normal(0, .1 if s.get('wrap') or s.get('glow') else .26, (9, 9)).astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
             wall = cv2.dilate(ink, np.ones((R // 3, R // 3), np.uint8)); area = (e + nz < 1) & ~inside & (wall == 0) & (rag(w, h, r, 6.) > 0) & (yy / h < s.get('floor', 1)); src = np.clip(1.05 - .6 * np.maximum(e, 0), .45, 1) if s.get('wrap') or minutes <= 3 and s.get('bg3') else far; 
             if s.get("glow"):                                 # light source: bare paper, then darker with distance
                 d = np.min([np.hypot((xx / w - a) / c, (yy / h - b) / e_) for a, b, c, e_ in s["glow"]], 0); src = np.where(d > 1, np.clip(.4 + .3 * (d - 1), 0, 1), 0).astype(np.float32)
-            bgap = gap * (.8 if minutes <= 3 else 1.1); tone = shade(np.where(area, src, 0), area.astype(int), {1: an}, ink, [cv[0] * 1.25, cv[1] * 1.3, cv[2] * .8, 0], bgap, r, 26, (140, 110, 80, 1), 3.5) + tone; tone = company(tone) if s.get('glow') else tone; tone = [(l, p) for l, p in tone if np.hypot(*(p[-1] - p[0])) > (4 if minutes <= 3 else 1.6)]
-        code = [f"stroke {(1, 1, 1, 3)[l] + (minutes <= 3 or l == 1 and minutes > 6)} {ints(p + off)}" for l, p in tone]; dry = inkpen.Page(seed, dry=True); dry.run("\n".join(code)); best = code
+            if s.get("glow"):
+                cx, cy, rx, ry, an = s["bg"]; e = np.hypot((xx / w - cx) / rx, (yy / h - cy) / ry); src = src * np.clip((1.04 - e) * 2., 0, 1) * np.clip(np.minimum.reduce([xx / w, 1 - xx / w, yy / h * 1.2]) / .13, 0, 1) * area; src = G(src, .5) * area; g0 = s["glow"][0]
+                def field(x, y):                          # strokes lean one way, and bend round the light as they get near it
+                    dx, dy = x * R / w - g0[0], (y * R / h - g0[1]) * h / w; near_ = math.exp(-(dx * dx + dy * dy) / .09); t_ = math.degrees(math.atan2(dx, -dy)) % 180; return an + ((t_ - an + 90) % 180 - 90) * near_ * .8
+                air = [(l, p) for l, p in mood(np.clip(src * {3: .3, 6: .52, 10: .74}[minutes] * (.6 + .4 * min(z, 1)), 0, 1), field, r, minutes, {3: (10, 21), 6: (8, 18), 10: (7, 16)}[minutes])]
+            bgap = gap * (.8 if minutes <= 3 else 1.1); tone = ([] if s.get('glow') else shade(np.where(area, src, 0), area.astype(int), {1: an}, ink, [cv[0] * 1.25, cv[1] * 1.3, cv[2] * .8, 0], bgap, r, 26, (140, 110, 80, 1), 3.5)) + tone; tone = company(tone) if s.get('glow') else tone; tone = [(l, p) for l, p in tone if np.hypot(*(p[-1] - p[0])) > (4 if minutes <= 3 else 1.6)]
+        code = [f"stroke {(1, 1, 1, 3)[l] + (minutes <= 3 or l == 1 and minutes > 6)} {ints(p + off)}" for l, p in tone]; code = ([f"stroke {l} {ints(p + off)}" for l, p in air] if s.get('glow') and s.get('bg') else []) + code; dry = inkpen.Page(seed, dry=True); dry.run("\n".join(code)); best = code
         if t0 + dry.seconds <= minutes * 60: break
     pg = inkpen.Page(seed); bad = pg.run("\n".join(base + best)); assert not bad, bad[:2]
     f = f"rounds/{rnd}/{n}-{minutes}"; pg.save(f + ".png"); open(f + ".txt", "w").write("\n".join(base + best) + "\n")
