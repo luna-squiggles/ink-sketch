@@ -66,6 +66,18 @@ def hatch(mask, a, gap, rng, off=0., reach=15, fray=.8, bow=0., soft=None):
                 m = (p0 + p1) / 2 + nrm * (rng.normal(0, .012) + bow * (y - mid) / half) * (f - b) * 3; out.append(np.array([p0, m, p1]) / R); b = f + int(rng.uniform(.1, .5) * R / 3)
         y += gap * R * rng.uniform(.65, 1.35)
     return out
+def company(tone, near=3.2, least=9):
+    """Drop strokes that stand alone or in a tiny group: a patch of tone is a crowd or it is a scrap."""
+    if len(tone) < 2: return tone
+    m = np.array([p.mean(0) for _, p in tone]); g = (np.hypot(*(m[:, None] - m[None]).transpose(2, 0, 1)) < near).astype(np.uint8); seen = -np.ones(len(m), int); k = 0
+    for i in range(len(m)):
+        if seen[i] >= 0: continue
+        todo = [i]; seen[i] = k
+        while todo:
+            for j in np.flatnonzero(g[todo.pop()]):
+                if seen[j] < 0: seen[j] = k; todo.append(j)
+        k += 1
+    n = np.bincount(seen); return [t for t, q in zip(tone, seen) if n[q] >= least]
 def form(D, lb, ang):
     """Turn each larger surface a little: its own lightest part stays paper, its own darkest goes darkest."""
     D = D.copy()
@@ -74,7 +86,7 @@ def form(D, lb, ang):
         if m.sum() < 25 * R * R: continue
         v = D[m]; o = np.sort(v); D[m] = .74 * v + .26 * np.searchsorted(o, v) / len(o)
     return D
-def shade(D, lb, ang, ink, cover, gap, rng, reach=17, least=(9, 7, 6, 2.5), fray=.8, black=None):
+def shade(D, lb, ang, ink, cover, gap, rng, reach=17, least=(9, 7, 6, 2.5), fray=.8, black=None, flat=False):
     """cover = share of the area each layer takes, darkest first: light strokes, strokes between them, crossed strokes, then solid blacks."""
     out = []; v = D[(lb > 0) & (D > 0)]
     if not len(v): return out
@@ -87,7 +99,7 @@ def shade(D, lb, ang, ink, cover, gap, rng, reach=17, least=(9, 7, 6, 2.5), fray
         c_, cl, st, _ = cv2.connectedComponentsWithStats(M); M[np.isin(cl, np.nonzero(st[:, 4] < least[l] * R * R)[0])] = 0   # no specks: a patch of tone or nothing
         M[~np.isin(cl, np.unique(cl[cv2.dilate(ink, np.ones((2 * R, 2 * R), np.uint8)) > 0]))] = 0   # and it must sit against a drawn line
         for k, a in ang.items():
-            out += [(l, p) for p in hatch(M & (lb == k), a + (0, 0, 42, 12)[l], gap * (1, 1, 1.1, .5)[l], rng, .5 * (l == 1), reach, fray, .13 if fray < 1 and l < 3 else 0, (V, t, .08 if fray > 1 else (.035, .035, .035, .05)[l]))]
+            out += [(l, p) for p in hatch(M & (lb == k), a + (0, 0, 42, 12)[l], gap * (1, 1, 1.1, .5)[l], rng, .5 * (l == 1), reach, fray, .13 if fray < 1 and l < 3 and not flat else 0, (V, t, .08 if fray > 1 else (.035, .035, .035, .05)[l]))]
     return out
 def build(rnd, n, minutes, seed=1):
     s = S[n]; im, w, h, off = frame(n); rng = np.random.default_rng(seed); lev = "few" if minutes <= 3 else "rich" if minutes >= 10 and len(s["squint"]) > 2 else "full"
@@ -117,7 +129,7 @@ def build(rnd, n, minutes, seed=1):
         for k in ang:
             ys, xs = np.nonzero(lb == k)
             if len(xs) and x0 <= xs.mean() / w <= x1 and y0 <= ys.mean() / h <= y1:
-                if isinstance(z, tuple): g = (xs - xs.min()) / (np.ptp(xs) + 1) + .05 * np.sin(ys / R * 1.3) + .035 * np.sin(ys / R * .47 + 1); D[ys, xs] = np.interp(g, np.linspace(0, 1, len(z)), z)   # tones from left edge to right edge, so round things turn
+                if isinstance(z, tuple): g = (xs - xs.min()) / (np.ptp(xs) + 1) + .03 * np.sin(ys / R * .3 + 1); D[ys, xs] = np.interp(g, np.linspace(0, 1, len(z)), z)   # tones from left edge to right edge, so round things turn
                 else: D[ys, xs] = z
     if s.get("light") and minutes >= 6:                      # (dx, dy) = where the light comes from: large forms get a shadow side
         lx, ly = s["light"]; P = -(X * lx + Y * ly).astype(np.float32); no = s.get("nolight", [])
@@ -143,13 +155,13 @@ def build(rnd, n, minutes, seed=1):
     base = [c for _, c in sorted(base, key=lambda z: -z[0])]; dry = inkpen.Page(seed, dry=True); dry.run("\n".join(base)); t0 = dry.seconds
     gap, cover = {3: (1.75, (.34, 0, 0, .05)), 6: (1.3, (.5, .22, 0, .07)), 10: (1.1, (.68, .42, .24, .13))}[minutes]; cover = s.get("cover", {}).get(minutes, cover); best = []
     for z in (1.15, 1., .87, .75, .62, .5, .38, .25):     # the most tone that suits the time: shading stays even everywhere and is never cut off
-        r = np.random.default_rng(seed); cv = [c * z for c in cover]; tone = shade(D, lb, ang, ink, cv, gap, r, black=B)
+        r = np.random.default_rng(seed); cv = [c * z for c in cover]; tone = company(shade(D, lb, ang, ink, cv, gap, r, black=B, flat=s.get('flat', False)), 2.5, 5)
         if s.get("bg") and minutes not in s.get("nobg", ()):
-            cx, cy, rx, ry, an = s.get("bg3", s["bg"]) if minutes <= 3 else s["bg"]; yy, xx = np.mgrid[0:h, 0:w]; e = ((xx / w - cx) / rx) ** 2 + ((yy / h - cy) / ry) ** 2; nz = cv2.resize(r.normal(0, .1 if s.get('wrap') else .26, (9, 9)).astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
+            cx, cy, rx, ry, an = s.get("bg3", s["bg"]) if minutes <= 3 else s["bg"]; yy, xx = np.mgrid[0:h, 0:w]; e = ((xx / w - cx) / rx) ** 2 + ((yy / h - cy) / ry) ** 2; nz = cv2.resize(r.normal(0, .1 if s.get('wrap') or s.get('glow') else .26, (9, 9)).astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
             wall = cv2.dilate(ink, np.ones((R // 3, R // 3), np.uint8)); area = (e + nz < 1) & ~inside & (wall == 0) & (rag(w, h, r, 6.) > 0) & (yy / h < s.get('floor', 1)); src = np.clip(1.05 - .6 * np.maximum(e, 0), .45, 1) if s.get('wrap') or minutes <= 3 and s.get('bg3') else far; 
             if s.get("glow"):                                 # light source: bare paper, then darker with distance
                 d = np.min([np.hypot((xx / w - a) / c, (yy / h - b) / e_) for a, b, c, e_ in s["glow"]], 0); src = np.where(d > 1, np.clip(.4 + .3 * (d - 1), 0, 1), 0).astype(np.float32)
-            bgap = gap * (.8 if minutes <= 3 else 1.1); tone = shade(np.where(area, src, 0), area.astype(int), {1: an}, ink, [cv[0] * 1.25, cv[1] * 1.3, cv[2] * .8, 0], bgap, r, 26, (140, 110, 80, 1), 3.5) + tone; tone = [(l, p) for l, p in tone if np.hypot(*(p[-1] - p[0])) > (4 if minutes <= 3 else 1.6)]
+            bgap = gap * (.8 if minutes <= 3 else 1.1); tone = shade(np.where(area, src, 0), area.astype(int), {1: an}, ink, [cv[0] * 1.25, cv[1] * 1.3, cv[2] * .8, 0], bgap, r, 26, (140, 110, 80, 1), 3.5) + tone; tone = company(tone) if s.get('glow') else tone; tone = [(l, p) for l, p in tone if np.hypot(*(p[-1] - p[0])) > (4 if minutes <= 3 else 1.6)]
         code = [f"stroke {(1, 1, 1, 3)[l] + (minutes <= 3 or l == 1 and minutes > 6)} {ints(p + off)}" for l, p in tone]; dry = inkpen.Page(seed, dry=True); dry.run("\n".join(code)); best = code
         if t0 + dry.seconds <= minutes * 60: break
     pg = inkpen.Page(seed); bad = pg.run("\n".join(base + best)); assert not bad, bad[:2]

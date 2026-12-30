@@ -25,3 +25,14 @@ S = {
  "castle": dict(focus=(.5, .45, 1.5), keep=[(.1, .2, .95, .7)], drop=[(.815, .755, .9, .87, 3), (.76, .92, .82, .95, 6)], black=[(.1, .05, .75, .68)], dirs=[(.1, .66, .42, .95, 78)], weigh=[(0, 0, .2, 1, .6), (.55, .36, .8, .55, .7), (0, .66, 1, 1, 0)], fill=[(.1, .74, .42, .95, .56), (.25, .66, .42, .76, .5)], cover={3: (.4, 0, 0, .1), 6: (.55, .28, 0, .11), 10: (.75, .5, .28, .16)}, photo="japanese-castle-keep-381551", box=(.43, .04, .93, .72), fit=(.08, .12, .92, .9), squint=(6000, 16000),
     say="one tall white Japanese castle keep: four curved tiled roofs, one above the other, each with a plain white wall and a few small windows under it, standing on a plain sloping stone base that ends in one level ground line", skip="trees, branches, bushes, leaves, the smaller buildings on the left, roof tiles"),
 }
+
+def more(n, **k):                                          # round 7: additions on top of the settings above (lists are extended, the rest replaced)
+    for a, v in k.items(): S[n][a] = S[n].get(a, []) + v if isinstance(v, list) else v
+for n in ("castle", "cottage", "edinburgh"): S[n]["flat"] = True
+more("wine", bare=[(0, .565, 1, 1)])
+more("cottage", bare=[(0, .84, 1, 1)])
+more("cooking", drop=[(.755, .57, 1, 1), (0, .56, .115, .8)], bare=[(0, .5, .12, 1)])
+more("reader", whole=True, bare=[(.35, .1, .56, .62)], weigh=[(.56, 0, .78, .2, .35)])
+S["edinburgh"]["bare"] = [(.5, .82, .69, 1)]
+S["edinburgh"]["fill"] = [(.62, .05, 1, 1, (.8, .72, .62, .52, .42, .3)), (0, .5, .33, .95, (.35, .5, .62, .72)), (0, .2, .33, .56, 0), (.33, .3, .5, .55, 0)]
+S["edinburgh"]["dirs"] = [(.6, 0, 1, 1, 84), (0, .5, .33, .95, 88), (.4, .5, .66, .76, 86)]
