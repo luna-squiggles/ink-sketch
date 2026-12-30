@@ -74,7 +74,7 @@ def form(D, lb, ang):
         if m.sum() < 25 * R * R: continue
         v = D[m]; o = np.sort(v); D[m] = .74 * v + .26 * np.searchsorted(o, v) / len(o)
     return D
-def shade(D, lb, ang, ink, cover, gap, rng, reach=17, least=(9, 7, 6, 2.5), fray=.8):
+def shade(D, lb, ang, ink, cover, gap, rng, reach=17, least=(9, 7, 6, 2.5), fray=.8, black=None):
     """cover = share of the area each layer takes, darkest first: light strokes, strokes between them, crossed strokes, then solid blacks."""
     out = []; v = D[(lb > 0) & (D > 0)]
     if not len(v): return out
@@ -83,10 +83,11 @@ def shade(D, lb, ang, ink, cover, gap, rng, reach=17, least=(9, 7, 6, 2.5), fray
         if not c: continue
         t = max(float(np.quantile(v, 1 - min(.98, c))), (.42, .5, .58, .66)[l]); f = (2, 2, 3, 6)[l]
         M = cv2.morphologyEx(cv2.morphologyEx((D >= t - .015).astype(np.uint8), cv2.MORPH_OPEN, np.ones((R // f, R // f), np.uint8)), cv2.MORPH_CLOSE, np.ones((R, R) if l < 3 else (R // 3, R // 3), np.uint8))
+        if l == 3 and black is not None: M = M & black
         c_, cl, st, _ = cv2.connectedComponentsWithStats(M); M[np.isin(cl, np.nonzero(st[:, 4] < least[l] * R * R)[0])] = 0   # no specks: a patch of tone or nothing
         M[~np.isin(cl, np.unique(cl[cv2.dilate(ink, np.ones((2 * R, 2 * R), np.uint8)) > 0]))] = 0   # and it must sit against a drawn line
         for k, a in ang.items():
-            out += [(l, p) for p in hatch(M & (lb == k), a + (0, 0, 42, 12)[l], gap * (1, 1, 1.1, .5)[l], rng, .5 * (l == 1), reach, fray, .13 if fray < 1 and l < 3 else 0, (V, t, (.035, .035, .035, .05)[l]))]
+            out += [(l, p) for p in hatch(M & (lb == k), a + (0, 0, 42, 12)[l], gap * (1, 1, 1.1, .5)[l], rng, .5 * (l == 1), reach, fray, .13 if fray < 1 and l < 3 else 0, (V, t, .08 if fray > 1 else (.035, .035, .035, .05)[l]))]
     return out
 def build(rnd, n, minutes, seed=1):
     s = S[n]; im, w, h, off = frame(n); rng = np.random.default_rng(seed); lev = "few" if minutes <= 3 else "rich" if minutes >= 10 and len(s["squint"]) > 2 else "full"
@@ -102,6 +103,10 @@ def build(rnd, n, minutes, seed=1):
     for x0, y0, x1, y1 in s.get('bare', []): D[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)] = 0; far[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)] = 0
     raw = (u < 140).astype(np.uint8); ff = cv2.morphologyEx(cv2.copyMakeBorder(raw, 2, 2, 2, 2, cv2.BORDER_CONSTANT), cv2.MORPH_CLOSE, np.ones((R // 2, R // 2), np.uint8)); ff[2:, :2] = ff[2:, -2:] = ff[-2:] = 1; cv2.floodFill(ff, None, (0, 0), 2); inside = (ff != 2)[2:-2, 2:-2]
     lb, ang = surfaces(ink, inside); D = form(D, lb, ang)
+    B = None                                                  # solid blacks only where the scene asks for them
+    if "black" in s:
+        B = np.zeros((h, w), np.uint8)
+        for x0, y0, x1, y1 in s["black"]: B[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)] = 1
     fx, fy, fr = s.get("focus", (.5, .5, 9)); Y, X = np.mgrid[0:h, 0:w]; F = np.clip(1.25 - np.hypot((X / w - fx), (Y / h - fy) * h / w) / fr * .5, .55, 1).astype(np.float32); D = D * F
     for x0, y0, x1, y1, z in s.get("weigh", []): D[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)] *= z
     for x0, y0, x1, y1, z in s.get('fill', []):               # a named part that is simply dark, whatever the photo says
@@ -122,17 +127,22 @@ def build(rnd, n, minutes, seed=1):
             ys, xs = np.nonzero(lb == k) if (lb[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)] == k).any() else ((), ())
             if len(xs) and x0 <= xs.mean() / w <= x1 and y0 <= ys.mean() / h <= y1: ang[k] = a
     near = G(D, 1.2); base = []
+    def thin(q): m = q.mean(0) / (w, h); return any(a <= m[0] <= c and b <= m[1] <= d for a, b, c, d in s.get('thin', []))
+
     for p, ln, wd in lines(ink):
         if minutes <= 3 and ln < 1.8: continue
         q = np.clip((p * R).astype(int), 0, [w - 1, h - 1]); dk = float(near[q[:, 1], q[:, 0]].mean()); far_ = float(F[q[:, 1], q[:, 0]].mean()) < .68; wt = 1 - far_ + (ln > 3) + (dk > .5 and ln > 2) + (ln > 9 and dk > .4) + (minutes <= 3 and ln > 5) - (dk < .28)
-        base.append((ln, f"{'line' if ln > (9 if minutes <= 3 else 2.5) else 'stroke'} {min(4, max(1, wt))} {ints(p + off)}"))
+        wt = 1 if thin(q) else wt; base.append((ln, f"{'line' if ln > (9 if minutes <= 3 else 2.5) and not thin(q) else 'stroke'} {min(4, max(1, wt))} {ints(p + off)}"))
     base = [c for _, c in sorted(base, key=lambda z: -z[0])]; dry = inkpen.Page(seed, dry=True); dry.run("\n".join(base)); t0 = dry.seconds
     gap, cover = {3: (1.75, (.34, 0, 0, .05)), 6: (1.3, (.5, .22, 0, .07)), 10: (1.1, (.62, .36, .17, .09))}[minutes]; cover = s.get("cover", {}).get(minutes, cover); best = []
     for z in (1.15, 1., .87, .75, .62, .5, .38, .25):     # the most tone that suits the time: shading stays even everywhere and is never cut off
-        r = np.random.default_rng(seed); cv = [c * z for c in cover]; tone = shade(D, lb, ang, ink, cv, gap, r)
+        r = np.random.default_rng(seed); cv = [c * z for c in cover]; tone = shade(D, lb, ang, ink, cv, gap, r, black=B)
         if s.get("bg") and minutes not in s.get("nobg", ()):
-            cx, cy, rx, ry, an = s.get("bg3", s["bg"]) if minutes <= 3 else s["bg"]; yy, xx = np.mgrid[0:h, 0:w]; e = ((xx / w - cx) / rx) ** 2 + ((yy / h - cy) / ry) ** 2; nz = cv2.resize(r.normal(0, .26, (9, 9)).astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
-            wall = cv2.dilate(ink, np.ones((R // 3, R // 3), np.uint8)); area = (e + nz < 1) & ~inside & (wall == 0) & (rag(w, h, r, 6.) > 0) & (yy / h < s.get('floor', 1)); src = np.clip(1.05 - .6 * np.maximum(e, 0), .45, 1) if s.get('wrap') or minutes <= 3 and s.get('bg3') else far; tone = shade(np.where(area, src, 0), area.astype(int), {1: an}, ink, [cv[0] * 1.25, cv[1] * 1.3, cv[2] * .8, 0], gap * 1.1, r, 26, (140, 110, 80, 1), 3.5) + tone
+            cx, cy, rx, ry, an = s.get("bg3", s["bg"]) if minutes <= 3 else s["bg"]; yy, xx = np.mgrid[0:h, 0:w]; e = ((xx / w - cx) / rx) ** 2 + ((yy / h - cy) / ry) ** 2; nz = cv2.resize(r.normal(0, .1 if s.get('wrap') else .26, (9, 9)).astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
+            wall = cv2.dilate(ink, np.ones((R // 3, R // 3), np.uint8)); area = (e + nz < 1) & ~inside & (wall == 0) & (rag(w, h, r, 6.) > 0) & (yy / h < s.get('floor', 1)); src = np.clip(1.05 - .6 * np.maximum(e, 0), .45, 1) if s.get('wrap') or minutes <= 3 and s.get('bg3') else far; 
+            if s.get("glow"):                                 # light source: bare paper, then darker with distance
+                d = np.min([np.hypot((xx / w - a) / c, (yy / h - b) / e_) for a, b, c, e_ in s["glow"]], 0); src = np.where(d > 1, np.clip(.4 + .3 * (d - 1), 0, 1), 0).astype(np.float32)
+            bgap = gap * (.8 if minutes <= 3 else 1.1); tone = shade(np.where(area, src, 0), area.astype(int), {1: an}, ink, [cv[0] * 1.25, cv[1] * 1.3, cv[2] * .8, 0], bgap, r, 26, (140, 110, 80, 1), 3.5) + tone; tone = [(l, p) for l, p in tone if np.hypot(*(p[-1] - p[0])) > 1.6]
         code = [f"stroke {(1, 1, 1, 3)[l] + (minutes <= 3 or l == 1 and minutes > 6)} {ints(p + off)}" for l, p in tone]; dry = inkpen.Page(seed, dry=True); dry.run("\n".join(code)); best = code
         if t0 + dry.seconds <= minutes * 60: break
     pg = inkpen.Page(seed); bad = pg.run("\n".join(base + best)); assert not bad, bad[:2]
