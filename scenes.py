@@ -22,7 +22,7 @@ S = {
     say="a close view of a woman from behind and to the side, reading an open book held up in both hands. Her head is turned away: her long dark curly hair falls forward and completely covers her face, so only a mass of hair is seen, no face at all. Her hair falls to her shoulder. Her arms and the sleeves of her jacket down to the elbow, drawn very simply. Behind her, one plain window frame", skip="face, eyes, nose, mouth, profile, plants, pots, cups, curtains, outside view, radiator, cushions, sofa, legs"),
  "accordion": dict(nobg=(3,), focus=(.42, .4, .9), weigh=[(.62, .64, .86, .86, .6), (.28, .02, .66, .14, 1.35), (.28, .14, .66, .19, 1.5), (.56, .4, .95, .8, 1.3), (.1, .42, .27, .75, 1.3)], keep=[(.3, .1, .62, .42), (.45, .5, .8, 1)], photo="old-man-playing-accordio-87837465", box=(.36, .03, 1, 1), fit=(.04, .08, .96, .95), squint=(17000, 36000), bg=(.4, .33, .42, .36, 58), wrap=True,
     say="an old man in a flat-brimmed hat and dark jacket playing an accordion, seated. The accordion shows its row of parallel folded bellows and its buttons", skip="leaves, trees, railing"),
- "castle": dict(focus=(.5, .45, 1.5), keep=[(.1, .2, .95, .7)], drop=[(.815, .755, .9, .87, 3), (.76, .92, .82, .95, 6)], black=[(.1, .05, .75, .68)], dirs=[(.1, .66, .42, .95, 78)], weigh=[(0, 0, .2, 1, .6), (.55, .36, .8, .55, .7), (0, .66, 1, 1, 0)], fill=[(.1, .74, .42, .95, .56), (.25, .66, .42, .76, .5)], cover={3: (.4, 0, 0, .1), 6: (.55, .28, 0, .11), 10: (.75, .5, .28, .16)}, photo="japanese-castle-keep-381551", box=(.43, .04, .93, .72), fit=(.08, .12, .92, .9), squint=(6000, 16000),
+ "castle": dict(focus=(.5, .45, 1.5), keep=[(.1, .2, .95, .7)], drop=[(.815, .755, .9, .87)], black=[(.1, .05, .75, .68)], dirs=[(.1, .66, .42, .95, 78)], weigh=[(0, 0, .2, 1, .6), (.55, .36, .8, .55, .7), (0, .66, 1, 1, 0)], fill=[(.1, .74, .42, .95, .56), (.25, .66, .42, .76, .5)], cover={3: (.4, 0, 0, .1), 6: (.55, .28, 0, .11), 10: (.75, .5, .28, .16)}, photo="japanese-castle-keep-381551", box=(.43, .04, .93, .72), fit=(.08, .12, .92, .9), squint=(6000, 16000),
     say="one tall white Japanese castle keep: four curved tiled roofs, one above the other, each with a plain white wall and a few small windows under it, standing on a plain sloping stone base that ends in one level ground line", skip="trees, branches, bushes, leaves, the smaller buildings on the left, roof tiles"),
 }
 
@@ -39,3 +39,19 @@ S["cathedral"]["settled"] = True
 more("cafe", fill=[(.15, 0, .36, .28, (1, 1, .9, .6)), (.45, 0, .7, .26, (1, 1, .9, .6)), (.72, 0, .95, .32, (1, 1, .95, .7)), (.36, .36, .5, .58, .7), (.24, .4, .36, .54, .7)], black=[(.1, 0, .95, .32), (.25, .5, .68, 1)], bare=[(0, .3, .2, 1), (.66, .55, 1, 1)], dirs=[(.25, .5, .68, 1, 78)], drop=[(.898, 0, 1, .7), (.55, .93, .84, 1)], cover={3: (.42, .22, 0, .12), 6: (.55, .34, .08, .14), 10: (.7, .48, .25, .2)})
 for n in ("cottage", "castle"): S[n]["settled"] = True
 more("reader", bare=[(.875, 0, 1, 1)], drop=[(.9, 0, 1, 1)])
+
+# round 8
+S["saucepan"].update(billow=True, glow=[(.57, .42, .11, .16), (.6, .24, .13, .16), (.55, .06, .17, .16), (.16, .8, .26, .2)], drop=[(.42, 0, .5, .52), (.63, 0, .9, .52)])
+S["wine"].update(drop=[(.665, .42, .875, .565)], bare=[(0, .565, 1, 1), (.05, .1, .5, .27)])
+S["cafe"].update(top=True, fit=(.03, 0, .97, .56), bold=[(.1, 0, .95, .32)], drop=[(.898, 0, 1, .7), (.55, .93, .84, 1), (0, .56, .2, .83), (.64, .66, .9, .765), (.86, .68, 1, .8)],
+    fill=[(.15, 0, .36, .28, .97), (.45, 0, .7, .26, .97), (.72, 0, .95, .32, .97), (.36, .36, .5, .58, .9), (.24, .4, .36, .54, .85)])
+S["cooking"]["fill"] = [(.12, .8, .36, 1, (.95, .8, .65, .5, .3, .1)), (.5, .78, .8, 1, (.95, .85, .7, .5, .3)), (.1, .05, .32, .3, (.95, .9, .8, .7, .55)), (.38, .5, .5, .66, (.95, .8, .5, .2, .45))]
+more("cooking", bare=[(.72, .5, 1, .74)])
+more("reader", drop=[(.505, .365, .56, .44)], bare=[(0, 0, 1, .07)], fill=[(.6, .3, .78, .5, (.4, .6, .8, .95, 1, .9)), (.82, .3, .9, .5, 0)])
+S["accordion"].update(loose=True)
+S["edinburgh"].update(bold=[(.54, .38, .66, .56)], settled=False)
+more("edinburgh", drop=[(.505, .63, .598, .745)], bare=[(.86, 0, 1, 1)])
+S["edinburgh"]["fill"] = [(.75, .3, 1, .8, .92), (0, .6, .3, .95, 0), (.57, 0, .7, .15, .5), (0, .2, .33, .56, 0), (.33, .3, .5, .55, 0), (.48, .55, .61, .76, 1)]
+S["cafe"]["seal"] = 20
+S["cafe"]["cover"] = {3: (.6, .3, 0, .14), 6: (.72, .42, .1, .16), 10: (.85, .6, .3, .2)}
+S["cafe"]["hair"] = [(.42, .445, .044, .058, 74, (.95, .94, .92, .8, .92)), (.295, .455, .025, .035, 74, (.95, .93, .92))]
