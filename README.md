@@ -1,70 +1,69 @@
-# ink-sketch
+# Generating Timed Pen-and-Ink Sketches from Photographs
 
-Can a small model that runs on a Mac look at a photo and draw it the way a person would in ten minutes with a pen?
+## Abstract
 
-Not yet. This is an unfinished experiment, shared for what it taught. The aim was to teach taste: choosing what a drawing is about, leaving the rest out, and making the lines feel human. **No model has been trained.** Everything here is the work of finding out what good training examples would look like.
+This repository contains an exploratory study of converting photographs into pen-and-ink sketches that resemble drawings made by hand in three, six or ten minutes. The intended system is a small vision-language model, able to run on a laptop, that selects what to draw and what to omit. No model has been trained. The work to date concerns the preceding problem of producing sketches good enough to serve as training examples. We describe a pipeline that combines manually specified compositions, a locally run image model and a procedural stroke renderer, and report observations from ten rounds of development on ten photographs. The results are mixed: architectural subjects were rendered acceptably, while plain surfaces and strongly lit scenes remain unresolved.
 
-![Four photos and their sketches across the rounds](docs/progress.jpg)
+![Four photographs and the corresponding ten-minute sketches at successive rounds](docs/progress.jpg)
 
-## What we learned
+*Figure 1. Four photographs and the corresponding ten-minute sketches from rounds 2, 5, 8 and 10. Round 10 uses the revised stroke renderer and simpler underdrawings.*
 
-**1. Zoom in on the strokes.** We spent eight rounds judging whole pictures and adjusting composition and shading. The sketches still felt wrong. Up close, the pen was not moving like a person's:
+## 1. Method
 
-| A person | Our first pen |
-|---|---|
-| Quick, smooth sweeps that miss slightly, then go over again | Slow traces of an edge with random shake added |
-| Hatching in even bursts, often without lifting the pen | Hundreds of separate strokes, scattered |
-| Mostly gets darker by adding strokes | Relied too much on thicker lines |
+The pipeline has four stages.
 
-Adding noise does not make a line look human. `hand.py` is the second attempt.
+1. **Composition.** `scenes.py` specifies, for each photograph, the crop, the elements to draw or omit, and the distribution of tone. These decisions are made by hand and are the intended learning target.
+2. **Underdrawing.** `under.py` and `notan.py` use FLUX.2 Klein 4B, run locally, to produce an ink drawing from a blurred copy of the photograph. In `notan.py` a written plan states which areas are dark, which remain blank, and which lines to draw.
+3. **Vectorisation.** `brush_trace.py` converts the underdrawing into a compact stroke code.
+4. **Rendering.** Two renderers are provided. The first (`sketch.py`, `inkpen.py`) follows extracted contours with added perturbation. The second (`hand.py`, `hand2.py`) models smooth arm movements, overshoot, restated lines and hatching drawn in continuous bursts.
 
-**2. A better pen does not save a weak drawing.** The new hand helped the pan, the café and the reader. It made the cathedral worse, because the drawing underneath had become too simple. Going back to the detailed drawing fixed most of that, but the old version is arguably still better. Below: old hand, then new hand, same drawing.
+Sketch duration is estimated from the simulated movement of the pen.
 
-![The cathedral drawn with the old hand and the new hand](docs/cathedral-old-and-new-hand.jpg)
+## 2. Evaluation
 
-**3. Some subjects are easy.** The cathedral looked good long before anything else. It is made of many small, different shapes, a wobble suits it, and the light comes from one side. A saucepan is one big plain surface, so every weakness shows.
+Ten openly licensed photographs were each drawn at three durations, giving 30 sketches per round. From round 2 to round 8, a newly instantiated language-model reviewer assessed each set against a fixed list of criteria and a set of reference drawings.
 
-**4. Simple is not the same as unfinished.** A three minute sketch is not a ten minute one stopped early. It needs its own plan: fewer things, each one finished.
+| Round | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|
+| Sketches passed (of 30) | 12 | 15 | 15 | 16 | 15 | 11 | 15 |
 
-**5. Leave the background alone.** Hatching behind the subject was meant to add mood. It mostly added noise.
+Rounds 9 and 10 were not scored. Human assessment was informal and came from one person.
 
-**6. Say what goes dark and what stays paper.** The most useful instruction to an image model was a short plan: what is dark, what stays bare, which few lines to draw, what to leave out. Giving it a very blurred photo stopped it copying detail.
+## 3. Observations
 
-**7. Never draw what the photo does not show.** Our tools invented a face behind a reader's hair, a candle flame and a wooden spoon. Sometimes our own prompts were to blame.
+**Stroke movement.** Close comparison with the reference drawings indicated that the first renderer differed from them mainly in movement and hatching. Its lines followed contours slowly with random perturbation, and its hatching consisted of many separate, scattered strokes. The references showed fast, smooth strokes, restated lines and regular bursts of hatching.
 
-**8. An AI reviewer is a weak judge of taste.** A fresh reviewer scored each round out of 30: 12, 15, 15, 16, 15, 11, 15 for rounds 2 to 8. It caught real mistakes, but the score barely moved while the drawings changed a lot, and it passed sketches that a person found too clean.
+**Dependence on the underdrawing.** In round 10 the revised renderer was applied to simplified underdrawings. The cathedral was judged substantially worse than in round 8. Applying the same renderer to the round 8 underdrawing recovered most of the lost structure, although the result is heavier than the original (Figure 2).
 
-## How it works
+![The cathedral drawn by the first and second renderers from the same underdrawing](docs/cathedral-old-and-new-hand.jpg)
 
-1. `scenes.py`: the choices for each photo, made by hand. What to crop, draw, skip and darken. A trained model would have to learn this part.
-2. `under.py` and `notan.py`: FLUX.2 Klein 4B, running locally, makes a hidden drawing from a blurred photo.
-3. `brush_trace.py`: turns that drawing into short pen code.
-4. The pen: `sketch.py` and `inkpen.py` are the old hand. `hand.py` and `hand2.py` are the new one.
+*Figure 2. The cathedral drawn from the same underdrawing by the first renderer (left) and the second (right).*
 
-`planner.py` and `check.py` are early tests with Inkling 2 Mini on Tinker. They need your own key. `compose.py`, `trace.py`, `regions.py`, `ink_trace.py`, `loose.py` and `loose2.py` are older routes; some of their functions are still used.
+**Subject matter.** The cathedral was consistently the strongest subject. It contains many small, distinct forms, is lit from one side and stands against an empty background. The saucepan, which consists largely of one plain surface, exposed weaknesses in shading more readily.
 
-## Try it
+**Duration.** Shorter sketches required their own compositions. Truncating a longer drawing produced results that appeared unfinished.
 
-You need [uv](https://docs.astral.sh/uv/). The hidden drawings are included, so these run without FLUX:
+**Unsupported content.** The image model introduced elements that were not visible in the photographs, including a reader's face hidden by hair. Some of these errors originated in the written plans.
 
-    uv run python hand2.py r8 out cathedral:10       # detailed drawing, new hand
-    uv run python hand.py r9b saucepan:3:10          # simpler drawing, new hand
+**Automated review.** The reviewer identified specific errors, but its scores changed little between rounds despite visible changes in the drawings, and they did not always agree with human judgement.
 
-The number at the end is the sketch time in minutes: 3, 6 or 10. It is only a rough guide. Sketches land in `rounds/out` and `rounds/r10`.
+## 4. Limitations
 
-To make new hidden drawings with FLUX (tested on a 48 GB Apple silicon Mac):
+The study uses ten photographs, and the pipeline was tuned on the same images used to assess it. The durations are approximate and can differ considerably from the requested time. Whether a small model can learn the compositional decisions in `scenes.py` has not been tested.
+
+## 5. Reproduction
+
+The project uses [uv](https://docs.astral.sh/uv/). Underdrawings are included, so the following commands do not require the image model:
+
+    uv run python hand2.py r8 out cathedral:10
+    uv run python hand.py r9b saucepan:3:10
+
+The final number is the duration in minutes (3, 6 or 10). Output is written to `rounds/out` and `rounds/r10` respectively. New underdrawings can be generated with FLUX.2 Klein 4B; this was tested on an Apple silicon Mac with 48 GB of memory:
 
     uv run python notan.py mine_b 1,2,3 saucepan
 
-## Still open
+`planner.py` and `check.py` contain preliminary tests of Inkling 2 Mini through Tinker and require an API key. The remaining scripts belong to earlier versions of the pipeline, parts of which are still in use.
 
-- The cathedral needs the new hand's movement and the old hand's light touch.
-- Glowing light, such as a candle, without filling in the background.
-- Sketch times are not accurate yet.
-- The real test: can a small model learn the choices in `scenes.py`, and leave the strokes to the hand?
+## Acknowledgements
 
-## Credits
-
-Inspired by [A Sketchy Teacher](https://madpanch.com/work/gesture-drawing/). Photos are from Wikimedia Commons under open licences: see [photos/CREDITS.md](photos/CREDITS.md). Other artists' sketches guided the style. They are not included here and were not used as training data.
-
-The code was written with Claude.
+The project was inspired by [A Sketchy Teacher](https://madpanch.com/work/gesture-drawing/). Photographs are from Wikimedia Commons and are credited in [photos/CREDITS.md](photos/CREDITS.md). Drawings by other artists were consulted as style references; they are not included and were not used as training data. The code was written with Claude.
