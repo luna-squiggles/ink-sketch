@@ -141,7 +141,7 @@ def shade(D, lb, ang, ink, cover, gap, rng, reach=17, least=(9, 7, 6, 2.5), fray
         for k, a in ang.items():
             out += [(l, p) for p in hatch(M & (lb == k), a + (0, 0, 42, 12)[l], gap * (1, 1, 1.1, .5)[l], rng, .5 * (l == 1), reach, fray, .13 if fray < 1 and l < 3 and not flat else 0, (V, t, .08 if fray > 1 else (.035, .035, .035, .05)[l]))]
     return out
-def build(rnd, n, minutes, seed=1):
+def build(rnd, n, minutes, seed=1, hand=None):
     s = S[n]; im, w, h, off = frame(n); rng = np.random.default_rng(seed); lev = "few" if minutes <= 3 else "rich" if minutes >= 10 and len(s["squint"]) > 2 else "full"
     u = gray(Image.open(f"rounds/{rnd}/under/{n}-{lev}.png"), w, h)
     for x0, y0, x1, y1, *only in s.get("drop", []):
@@ -192,6 +192,7 @@ def build(rnd, n, minutes, seed=1):
     near = G(D, 1.2); base = []
     def thin(q): m = q.mean(0) / (w, h); return any(a <= m[0] <= c and b <= m[1] <= d for a, b, c, d in s.get('thin', []))
 
+    if hand: return hand(n, minutes, dict(ink=ink, D=D, lb=lb, ang=ang, near=near, F=F, off=off, w=w, h=h, thin=thin, s=s))
     LR = np.random.default_rng(seed + 7); side = G(D, .55); kp = s.get("keep", [])
     for p, ln, wd in lines(ink):
         if minutes <= 3 and ln < 1.8: continue
