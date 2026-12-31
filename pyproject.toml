@@ -1,0 +1,18 @@
+[project]
+name = "ink-sketch"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "accelerate>=1.16.0",
+    "diffusers>=0.44.0",
+    "numpy>=2.6.0",
+    "opencv-python-headless>=5.1.0.95",
+    "pillow>=13.0.0",
+    "scikit-image>=0.26.0",
+    "shapely>=2.2.0",
+    "skia-python>=144.1",
+    "tinker>=0.43.0",
+    "tinker-cookbook>=0.9.0",
+    "torchvision>=0.29.2",
+    "transformers>=5.27.1",
+]

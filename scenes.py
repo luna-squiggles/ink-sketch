@@ -1,0 +1,57 @@
+"""What each drawing is about.
+box: part of the photo used (0-1). fit: where it goes on the page (x0, y0, x1, y1 as 0-1). say: what to draw. skip: what to leave out.
+squint: how blurred the photo is for 3 min and longer (total pixels; fewer = simpler). drop: areas whose outlines are left out. keep: areas where small loose marks are real (eyes, buttons).
+focus: (x, y, reach) where the darkest darks go. weigh: (area, more or less tone). dirs: (area, stroke direction). bare: no tone.
+bg: tone behind the subject, as (centre x, centre y, radius x, radius y, angle), for scenes where the dark makes the light."""
+S = {
+ "saucepan": dict(fill=[(.4, .5, .7, .85, (.08, .25, .45, .65, .8, .95, 1, 1, .95, .5))], thin=[(.4, 0, .85, .53)], glow=[(.57, .15, .13, .5), (.16, .8, .26, .2)], focus=(.55, .65, .6), weigh=[(0, .84, 1, 1, 0)], dirs=[(.33, .5, .8, .85, 86)], photo="person-cooking-kitchen-51440753", box=(.2, 0, 1, .93), fit=(.02, .1, .98, .9), squint=(9000, 20000), bg=(.5, .44, .62, .56, 62), floor=.82, cover={3: (.68, .4, 0, .14), 6: (.74, .5, .2, .15), 10: (.85, .62, .5, .16)},
+    say="one saucepan with its long handle and rivets, the flat hob it stands on, the edge of the counter, and two or three thin wandering lines of steam"),
+ "cathedral": dict(focus=(.78, .6, .7), weigh=[(.77, .2, 1, 1, 1.3), (.3, .2, .7, 1, .75)], photo="old-town-narrow-street-c-71360648", box=(.05, 0, .79, .715), fit=(.06, .04, .94, .97), squint=(6000, 19000, 40000), bare=[(0, .935, 1, 1)],
+    say="one ornate cathedral bell tower with its dome, tall thin spire, cross and bell, standing on one plain horizontal roof line. Nothing below that line", skip="the dark wall on the right, roof tiles"),
+ "edinburgh": dict(bare=[(0, .22, .31, 1), (.5, .82, .69, 1)], whole=True, add=[[(.655, .72), (.67, .82), (.7, .92), (.77, 1)]], drop=[(.68, .72, .8, 1), (0, 0, .09, .15), (.68, .62, .72, .67)], fill=[(.62, .05, 1, 1, (.95, .85, .7, .55, .4, .25)), (0, .5, .33, .95, (0, .1, .3, .5)), (.33, .3, .5, .55, 0)], weigh=[(.3, .75, .66, 1, 0), (0, .95, .7, 1, 0), (.53, .4, .67, .57, 0)], black=[(.42, .5, .66, .76), (.6, .2, .72, .75)], dirs=[(.6, 0, 1, 1, 62), (0, .5, .33, .95, 88)], keep=[(.5, .38, .75, .6)], cover={3: (.36, .2, 0, .1), 6: (.5, .3, .05, .12), 10: (.65, .42, .22, .18)}, photo="edinburgh-close-old-town-173108181", box=(.12, 0, .84, 1), hide=[(0, .3, .2, .56), (0, .56, .31, .93), (.7, .12, 1, .5), (.75, .56, 1, .9), (.55, .55, .63, .63), (.56, .76, .64, .82)], fit=(.08, .04, .96, .97), squint=(5000, 9000), focus=(.6, .5, 1.),
+    say="a narrow stone alley between buildings, looking down it, drawn as a few big plain shapes. On the right, one tall blank wall in steep perspective, its top edge and its bottom edge both slanting towards the far end of the alley. One large old street lantern on an iron bracket sticks out from that wall. At the far end, one tall stone house with a pitched roof and one window. On the left, one low blank garden wall that runs along the steps to the far house. One pointed gothic spire in the sky. Wide stone steps fill the bottom", skip="any other windows, doors, small roofs, awnings, drainpipes, signs, plants, railings, cables, cranes, second lantern"),
+ "cottage": dict(focus=(.5, .5, .6), weigh=[(0, .55, .38, .8, .5), (0, .8, .36, 1, 0)], photo="ivy-cottage-87180866", box=(0, .09, 1, .74), fit=(.04, .14, .96, .9), squint=(6500, 19000),
+    say="one old timber-framed cottage with a tall chimney, dormer windows, dark timber beams and a door, and a simple hedge in front", skip="wheelie bin, cables, fence, garden clutter, clouds, road, stone wall"),
+ "cooking": dict(bare=[(.8, .7, 1, 1)], whole=True, black=[(.5, .2, .72, .62), (.36, .5, .54, .72)], photo="person-cooking-kitchen-86400156", box=(.11, .06, 1, 1), fit=(.03, .14, .97, .92), squint=(7000, 14000), focus=(.5, .5, 1.1), light=(1, -.4), nolight=[(0, .55, .11, 1), (.36, .6, .8, 1)], fill=[(.12, .8, .36, 1, (.9, .75, .6, .5, .3, .1)), (.55, .82, .78, 1, (.9, .75, .55, .35, .1)), (.12, .08, .3, .3, (.85, .75, .6, .45, .3)), (.38, .5, .5, .66, (.95, .8, .5, .2, .45))], keep=[(.3, .7, 1, .82)], weigh=[(.77, .56, 1, 1, 0), (0, 0, .07, 1, 0), (.7, .3, 1, .56, .5)], dirs=[(.08, .6, .4, 1, 88), (.5, .7, .82, 1, 90), (0, 0, .35, .3, 80), (.5, .2, .74, .6, 82)],
+    say="two people seen from behind standing side by side at a plain stove, and one round cooking pot with a lid between them. Both people are whole: heads, shoulders, both arms with elbows, backs and trousers. The person on the right stretches one arm out to the right, her hand resting on the worktop at the right. The stove is a simple box with a few knobs", skip="flowers, stems, leaves, oven vent, wall lines, cupboards, bottles, jars, radio, lamp, kitchen clutter, shirt pattern"),
+ "wine": dict(weigh=[(.36, .64, 1, 1, 0), (0, .88, 1, 1, 0), (0, .55, .5, 1, 0, 3)], fill=[(.1, .28, .52, .5, .97)], black=[(0, .28, .52, .5)], cover={3: (.62, .3, 0, .1), 6: (.72, .45, .2, .1), 10: (.8, .6, .38, .1)}, dirs=[(.05, .2, .5, .5, 84)], photo="wine-glass-candle-table-18338269", box=(0, .1, 1, 1), hide=[(0, .66, .24, .8)], fit=(.06, .06, .94, .96), squint=(5000, 9000), focus=(.3, .4, .9), bg=(.5, .36, .62, .56, 66), glow=[(.78, .5, .17, .2)],
+    say="one large glass of red wine with a tall stem and a round foot, and a small lit candle in a plain glass holder, both standing on a plain bare table. One straight line behind them for the far edge of the table", skip="plates, mats, cloths, wallpaper, anything else on the table"),
+ "cafe": dict(photo="man-reading-newspaper-ca-58798541", whole=True, box=(0, 0, 1, 1), hide=[(0, .24, .1, .42), (.42, .24, 1, .72)], fit=(.03, .1, .97, .92), squint=(9000, 16000), focus=(.35, .6, 1.2),
+    say="a cafe seen from behind the customers. Along the top, a row of four big hanging lamps of different shapes and sizes, each on its own cord from the top edge, all clearly drawn. Below them on the left, a man seen from behind in a dark coat, large, with short hair, ears and collar, sitting at a long table top. A second man with short hair beyond him on the left. One coffee cup and saucer on the table beside him. Two empty chairs at the right of the table", skip="window frames, street, buildings, reflections, plants, signs, numbers, table legs, boxes"),
+ "reader": dict(fill=[(.88, .2, 1, 1, 0), (.8, .8, 1, 1, 0)], cover={3: (.42, .25, 0, .12), 6: (.5, .34, .1, .14), 10: (.62, .42, .28, .2)}, keep=[(.45, .15, .65, .5)], weigh=[(0, 0, .5, 1, .6)], photo="woman-reading-window-lig-196293209", box=(.2, .1, 1, .66), pad=(0, .16), fit=(.05, .12, .95, .9), squint=(6000, 12000), focus=(.62, .4, 1.2), bare=[(.93, 0, 1, 1)], black=[(.5, .05, 1, .75)], dirs=[(.5, .05, .95, .75, 80)],
+    say="a close view of a woman from behind and to the side, reading an open book held up in both hands. Her head is turned away: her long dark curly hair falls forward and completely covers her face, so only a mass of hair is seen, no face at all. Her hair falls to her shoulder. Her arms and the sleeves of her jacket down to the elbow, drawn very simply. Behind her, one plain window frame", skip="face, eyes, nose, mouth, profile, plants, pots, cups, curtains, outside view, radiator, cushions, sofa, legs"),
+ "accordion": dict(nobg=(3,), focus=(.42, .4, .9), weigh=[(.62, .64, .86, .86, .6), (.28, .02, .66, .14, 1.35), (.28, .14, .66, .19, 1.5), (.56, .4, .95, .8, 1.3), (.1, .42, .27, .75, 1.3)], keep=[(.3, .1, .62, .42), (.45, .5, .8, 1)], photo="old-man-playing-accordio-87837465", box=(.36, .03, 1, 1), fit=(.04, .08, .96, .95), squint=(17000, 36000), bg=(.4, .33, .42, .36, 58), wrap=True,
+    say="an old man in a flat-brimmed hat and dark jacket playing an accordion, seated. The accordion shows its row of parallel folded bellows and its buttons", skip="leaves, trees, railing"),
+ "castle": dict(focus=(.5, .45, 1.5), keep=[(.1, .2, .95, .7)], drop=[(.815, .755, .9, .87)], black=[(.1, .05, .75, .68)], dirs=[(.1, .66, .42, .95, 78)], weigh=[(0, 0, .2, 1, .6), (.55, .36, .8, .55, .7), (0, .66, 1, 1, 0)], fill=[(.1, .74, .42, .95, .56), (.25, .66, .42, .76, .5)], cover={3: (.4, 0, 0, .1), 6: (.55, .28, 0, .11), 10: (.75, .5, .28, .16)}, photo="japanese-castle-keep-381551", box=(.43, .04, .93, .72), fit=(.08, .12, .92, .9), squint=(6000, 16000),
+    say="one tall white Japanese castle keep: four curved tiled roofs, one above the other, each with a plain white wall and a few small windows under it, standing on a plain sloping stone base that ends in one level ground line", skip="trees, branches, bushes, leaves, the smaller buildings on the left, roof tiles"),
+}
+
+def more(n, **k):                                          # round 7: additions on top of the settings above (lists are extended, the rest replaced)
+    for a, v in k.items(): S[n][a] = S[n].get(a, []) + v if isinstance(v, list) else v
+for n in ("castle", "cottage", "edinburgh"): S[n]["flat"] = True
+more("wine", bare=[(0, .565, 1, 1)])
+more("cottage", bare=[(0, .84, 1, 1)])
+more("reader", whole=True)
+S["edinburgh"]["bare"] = [(.5, .82, .69, 1)]
+S["edinburgh"]["fill"] = [(.62, .05, 1, 1, (.8, .72, .62, .52, .42, .3)), (0, .5, .33, .95, (.35, .5, .62, .72)), (0, .2, .33, .56, 0), (.33, .3, .5, .55, 0)]
+S["edinburgh"]["dirs"] = [(.6, 0, 1, 1, 84), (0, .5, .33, .95, 88), (.4, .5, .66, .76, 86)]
+S["cathedral"]["settled"] = True
+more("cafe", fill=[(.15, 0, .36, .28, (1, 1, .9, .6)), (.45, 0, .7, .26, (1, 1, .9, .6)), (.72, 0, .95, .32, (1, 1, .95, .7)), (.36, .36, .5, .58, .7), (.24, .4, .36, .54, .7)], black=[(.1, 0, .95, .32), (.25, .5, .68, 1)], bare=[(0, .3, .2, 1), (.66, .55, 1, 1)], dirs=[(.25, .5, .68, 1, 78)], drop=[(.898, 0, 1, .7), (.55, .93, .84, 1)], cover={3: (.42, .22, 0, .12), 6: (.55, .34, .08, .14), 10: (.7, .48, .25, .2)})
+for n in ("cottage", "castle"): S[n]["settled"] = True
+more("reader", bare=[(.875, 0, 1, 1)], drop=[(.9, 0, 1, 1)])
+
+# round 8
+S["saucepan"].update(billow=True, glow=[(.57, .42, .11, .16), (.6, .24, .13, .16), (.55, .06, .17, .16), (.16, .8, .26, .2)], drop=[(.42, 0, .5, .52), (.63, 0, .9, .52)])
+S["wine"].update(drop=[(.665, .42, .875, .565)], bare=[(0, .565, 1, 1), (.05, .1, .5, .27)])
+S["cafe"].update(top=True, fit=(.03, 0, .97, .56), bold=[(.1, 0, .95, .32)], drop=[(.898, 0, 1, .7), (.55, .93, .84, 1), (0, .56, .2, .83), (.64, .66, .9, .765), (.86, .68, 1, .8)],
+    fill=[(.15, 0, .36, .28, .97), (.45, 0, .7, .26, .97), (.72, 0, .95, .32, .97), (.36, .36, .5, .58, .9), (.24, .4, .36, .54, .85)])
+S["cooking"]["fill"] = [(.12, .8, .36, 1, (.95, .8, .65, .5, .3, .1)), (.5, .78, .8, 1, (.95, .85, .7, .5, .3)), (.1, .05, .32, .3, (.95, .9, .8, .7, .55)), (.38, .5, .5, .66, (.95, .8, .5, .2, .45))]
+more("cooking", bare=[(.72, .5, 1, .74)])
+more("reader", drop=[(.505, .365, .56, .44)], bare=[(0, 0, 1, .07)], fill=[(.6, .3, .78, .5, (.4, .6, .8, .95, 1, .9)), (.82, .3, .9, .5, 0)])
+S["accordion"].update(loose=True)
+S["edinburgh"].update(bold=[(.54, .38, .66, .56)], settled=False)
+more("edinburgh", drop=[(.505, .63, .598, .745)], bare=[(.86, 0, 1, 1)])
+S["edinburgh"]["fill"] = [(.75, .3, 1, .8, .92), (0, .6, .3, .95, 0), (.57, 0, .7, .15, .5), (0, .2, .33, .56, 0), (.33, .3, .5, .55, 0), (.48, .55, .61, .76, 1)]
+S["cafe"]["seal"] = 20
+S["cafe"]["cover"] = {3: (.6, .3, 0, .14), 6: (.72, .42, .1, .16), 10: (.85, .6, .3, .2)}
+S["cafe"]["hair"] = [(.42, .445, .044, .058, 74, (.95, .94, .92, .8, .92)), (.295, .455, .025, .035, 74, (.95, .93, .92))]
